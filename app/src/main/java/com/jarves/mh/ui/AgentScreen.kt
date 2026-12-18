@@ -225,6 +225,7 @@ fun AgentScreen(
     onRefreshAntigravityModels: () -> Unit = {},
     onSetAntigravityModel: (String) -> Unit = {},
     onSetAntigravityEffort: (String) -> Unit = {},
+    onSetKiloAutoApprove: (Boolean) -> Unit = {},
     onOpenMcpServers: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -889,6 +890,7 @@ fun AgentScreen(
                                     AgentKind.ANTIGRAVITY -> "Antigravity"
                                     AgentKind.DEEPSEEK_HARNESS -> "DeepSeek"
                                     AgentKind.CLAUDE_CODE -> "Claude Code"
+                                    AgentKind.KILO_CODE -> "Kilo"
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -984,6 +986,7 @@ fun AgentScreen(
                                 AgentKind.CLAUDE_CODE -> R.string.agent_title_claude
                                 AgentKind.DEEPSEEK_HARNESS -> R.string.agent_title_deepseek
                                 AgentKind.ANTIGRAVITY -> R.string.agent_title_antigravity
+                                AgentKind.KILO_CODE -> R.string.agent_title_kilo
                             },
                         )
                         Spacer(Modifier.height(8.dp))
@@ -1198,6 +1201,40 @@ fun AgentScreen(
                             }
                         },
                     )
+                }
+            }
+
+            if (state.agentKind == AgentKind.KILO_CODE) {
+                item(key = "kilo-autonomous") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.agent_kilo_auto_title),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    stringResource(R.string.agent_kilo_auto_help),
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Switch(
+                                checked = state.kiloAutoApprove,
+                                onCheckedChange = onSetKiloAutoApprove,
+                            )
+                        }
+                    }
                 }
             }
 

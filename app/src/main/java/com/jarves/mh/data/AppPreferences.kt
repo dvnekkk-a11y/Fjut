@@ -58,6 +58,11 @@ class AppPreferences(private val context: Context) {
         get() = preferences.getString("agent_antigravity_effort", "high") ?: "high"
         set(value) { preferences.edit().putString("agent_antigravity_effort", value).apply() }
 
+    /** Kilo Code autonomous task mode: pass `--auto` so tool permissions are approved on device. */
+    var kiloAutoApprove: Boolean
+        get() = preferences.getBoolean("agent_kilo_auto_approve", false)
+        set(value) { preferences.edit().putBoolean("agent_kilo_auto_approve", value).apply() }
+
     /** Raw MCP server configuration ({"mcpServers": {...}}) passed to Claude Code (#78). */
     var mcpServersJson: String
         get() = preferences.getString("agent_mcp_servers_json", "").orEmpty()

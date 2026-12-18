@@ -81,6 +81,12 @@ enum class AgentKind(
         "Google's official coding agent · Google account",
         "39.9 MB",
     ),
+    KILO_CODE(
+        "kilo-code",
+        "Kilo Code",
+        "Open-source coding agent · 500+ models",
+        "npm package · installed on first use",
+    ),
     ;
 
     companion object {
@@ -104,6 +110,21 @@ val DEEPSEEK_HARNESS_PROVIDERS: Set<ProviderKind> = setOf(
 val DSH_PROTOCOL_PROVIDERS: Set<ProviderKind> = setOf(
     ProviderKind.KIMI,
     ProviderKind.OPENCODE_ZEN,
+    ProviderKind.NVIDIA_NIM,
+    ProviderKind.CUSTOM,
+)
+
+/**
+ * Key-based providers supported by Kilo Code. Claude subscription login needs an
+ * interactive OAuth flow Kilo cannot perform inside the headless harness, and
+ * OpenCode Zen does not permit third-party clients, so neither is offered.
+ */
+val KILO_PROVIDERS: Set<ProviderKind> = setOf(
+    ProviderKind.ANTHROPIC,
+    ProviderKind.LLM_ROUTER,
+    ProviderKind.DEEPSEEK,
+    ProviderKind.KIMI,
+    ProviderKind.OPENCODE_GO,
     ProviderKind.NVIDIA_NIM,
     ProviderKind.CUSTOM,
 )
@@ -150,6 +171,7 @@ fun providerProtocolForAgent(profile: ProviderProfile, agent: AgentKind): Provid
 fun providersForAgent(agent: AgentKind): List<ProviderKind> = when (agent) {
     AgentKind.DEEPSEEK_HARNESS -> ProviderKind.entries.filter { it in DEEPSEEK_HARNESS_PROVIDERS }
     AgentKind.CLAUDE_CODE -> ProviderKind.entries.filterNot { it == ProviderKind.OPENCODE_ZEN }
+    AgentKind.KILO_CODE -> ProviderKind.entries.filter { it in KILO_PROVIDERS }
     AgentKind.ANTIGRAVITY -> emptyList()
 }
 

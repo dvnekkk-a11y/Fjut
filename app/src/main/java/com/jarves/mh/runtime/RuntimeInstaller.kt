@@ -90,6 +90,7 @@ class RuntimeInstaller(private val context: Context) {
     private val devStacksFile = File(rootfs, ".pocket-dev-stacks.json")
     private val dshMarker = File(rootfs, ".pocket-dsh-version")
     private val agyMarker = File(rootfs, ".pocket-agy-version")
+    private val kiloMarker = File(rootfs, ".pocket-kilo-version")
     private val githubCliMarker = File(rootfs, ".pocket-github-cli-version")
     private val dshAndroidCompatibilityMarker = File(rootfs, ".pocket-dsh-android-compat-version")
     private val macosMetadataRepairMarker = File(rootfs, ".pocket-macos-metadata-repair")
@@ -252,6 +253,7 @@ class RuntimeInstaller(private val context: Context) {
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> ensureClaudeInstalled(proot, 0.985f, onProgress)
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> ensureDshInstalled(proot, 0.985f, onProgress)
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> ensureAgyInstalled(proot, 0.985f, onProgress)
+            com.jarves.mh.model.AgentKind.KILO_CODE -> ensureKiloInstalled(proot, 0.985f, onProgress)
         }
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_setup_complete), 1f))
         return InstalledRuntime(proot, rootfs)
@@ -270,6 +272,7 @@ class RuntimeInstaller(private val context: Context) {
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> ensureClaudeInstalled(runtime.proot, 0.05f, onProgress)
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> ensureDshInstalled(runtime.proot, 0.05f, onProgress)
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> ensureAgyInstalled(runtime.proot, 0.05f, onProgress)
+            com.jarves.mh.model.AgentKind.KILO_CODE -> ensureKiloInstalled(runtime.proot, 0.05f, onProgress)
         }
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_ready, agent.localizedTitle(context)), 1f))
     }
@@ -289,10 +292,17 @@ class RuntimeInstaller(private val context: Context) {
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> isInstalled() &&
                 File(rootfs, AGY_GUEST_PATH.removePrefix("/")).canExecute() &&
                 !agyMarker.readTextOrNull().isNullOrBlank()
+            com.jarves.mh.model.AgentKind.KILO_CODE -> isInstalled() &&
+                // npm -g exposes /usr/local/bin/kilo as a guest symlink; check the
+                // real package file because host-side File follows it outside PRoot.
+                File(rootfs, KILO_PACKAGE_BIN_HOST_PATH).isFile &&
+                !kiloMarker.readTextOrNull().isNullOrBlank()
         }
     }
 
     val dshVersion: String get() = dshMarker.readTextOrNull().orEmpty()
+
+    val kiloVersion: String get() = kiloMarker.readTextOrNull().orEmpty()
 
     val claudeVersion: String get() {
         migrateLegacyClaudeMarker()
@@ -377,6 +387,11 @@ class RuntimeInstaller(private val context: Context) {
             ?.trim()
             ?.takeIf { it.isNotEmpty() && File(rootfs, AGY_GUEST_PATH.removePrefix("/")).canExecute() }
             ?.let { put(com.jarves.mh.model.AgentKind.ANTIGRAVITY, it) }
+
+        kiloMarker.readTextOrNull()
+            ?.trim()
+            ?.takeIf { isAgentInstalled(com.jarves.mh.model.AgentKind.KILO_CODE) }
+            ?.let { put(com.jarves.mh.model.AgentKind.KILO_CODE, it) }
     }
 
     /** Checks each installed agent against its own authoritative release source. */
@@ -406,6 +421,14 @@ class RuntimeInstaller(private val context: Context) {
                         put(com.jarves.mh.model.AgentKind.ANTIGRAVITY, AgentUpdateInfo(current, latest))
                     }
             }
+            installed[com.jarves.mh.model.AgentKind.KILO_CODE]?.let { current ->
+                val latest = runCatching {
+                    JSONObject(fetchText("https://registry.npmjs.org/@kilocode/cli/latest")).getString("version")
+                }.getOrNull()?.takeIf { it.matches(CLAUDE_VERSION_PATTERN) }
+                latest?.takeIf { isVersionNewer(it, current) }?.let { version ->
+                    put(com.jarves.mh.model.AgentKind.KILO_CODE, AgentUpdateInfo(current, version))
+                }
+            }
         }
     }
 
@@ -419,6 +442,7 @@ class RuntimeInstaller(private val context: Context) {
             com.jarves.mh.model.AgentKind.CLAUDE_CODE -> updateClaude(runtime, expectedVersion, onProgress)
             com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS -> updateDsh(runtime, expectedVersion, onProgress)
             com.jarves.mh.model.AgentKind.ANTIGRAVITY -> updateAgy(runtime, expectedVersion, onProgress)
+            com.jarves.mh.model.AgentKind.KILO_CODE -> updateKilo(runtime, expectedVersion, onProgress)
         }
         onProgress(RuntimeInstallProgress(str(R.string.rt_install_version_ready, agent.localizedTitle(context), expectedVersion), 1f, event = RuntimeInstallEvent.COMPLETED))
     }
@@ -674,6 +698,66 @@ class RuntimeInstaller(private val context: Context) {
         require(isAgentInstalled(com.jarves.mh.model.AgentKind.DEEPSEEK_HARNESS)) {
             "The DeepSeek Harness runtime bundle is incomplete"
         }
+    }
+
+    /**
+     * Kilo Code ships no prebuilt ARM64 bundle in this app release, so it is
+     * installed from npm on demand. The version is pinned and a `kilo --version`
+     * health check runs inside PRoot before the marker is written; a partial or
+     * failed install is therefore never reported as ready.
+     */
+    private suspend fun ensureKiloInstalled(
+        proot: File,
+        fraction: Float,
+        onProgress: suspend (RuntimeInstallProgress) -> Unit,
+    ) {
+        if (isAgentInstalled(com.jarves.mh.model.AgentKind.KILO_CODE)) return
+        installKiloRelease(proot, KILO_VERSION, fraction, onProgress)
+    }
+
+    private suspend fun updateKilo(
+        runtime: InstalledRuntime,
+        expectedVersion: String,
+        onProgress: suspend (RuntimeInstallProgress) -> Unit,
+    ) {
+        check(expectedVersion.matches(CLAUDE_VERSION_PATTERN)) { "Invalid Kilo Code version" }
+        val latest = JSONObject(fetchText("https://registry.npmjs.org/@kilocode/cli/latest")).getString("version")
+        check(latest == expectedVersion) { str(R.string.rt_install_newer_release, "Kilo Code") }
+        if (isAgentInstalled(com.jarves.mh.model.AgentKind.KILO_CODE) && kiloVersion == expectedVersion) return
+        installKiloRelease(runtime.proot, expectedVersion, 0.05f, onProgress)
+    }
+
+    private suspend fun installKiloRelease(
+        proot: File,
+        version: String,
+        fraction: Float,
+        onProgress: suspend (RuntimeInstallProgress) -> Unit,
+    ) {
+        writeResolver()
+        val quotedVersion = version.replace(Regex("[^0-9A-Za-z.+-]"), "")
+        check(quotedVersion == version) { "Invalid Kilo Code version" }
+        runGuestCommand(
+            proot = proot,
+            command = "set -e; npm install -g --no-audit --no-fund @kilocode/cli@$quotedVersion",
+            displayCommand = "npm install -g @kilocode/cli@$quotedVersion",
+            fraction = fraction,
+            timeoutMs = 20 * 60 * 1_000L,
+            onProgress = onProgress,
+            failureMessage = str(R.string.rt_install_could_not_install, "@kilocode/cli"),
+        )
+        val reported = verifyGuest(proot, "$KILO_GUEST_PATH --version", str(R.string.rt_install_verify_failed, "Kilo Code"))
+        check(reported.lineSequence().any { it.contains(version) }) {
+            str(R.string.rt_install_verify_failed, "Kilo Code")
+        }
+        kiloMarker.writeText(version)
+        check(isAgentInstalled(com.jarves.mh.model.AgentKind.KILO_CODE)) { "Kilo Code installation is incomplete" }
+        onProgress(
+            RuntimeInstallProgress(
+                str(R.string.rt_install_version_ready, "Kilo Code", version),
+                1f,
+                event = RuntimeInstallEvent.COMPLETED,
+            ),
+        )
     }
 
     /**
@@ -1987,6 +2071,10 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decis
 
     companion object {
         const val AGY_GUEST_PATH = "/root/.local/bin/agy"
+        const val KILO_GUEST_PATH = "/usr/local/bin/kilo"
+        private const val KILO_PACKAGE_BIN_HOST_PATH = "usr/local/lib/node_modules/@kilocode/cli/bin/kilo"
+        /** Pinned npm release validated for the ARM64 PRoot runtime. */
+        const val KILO_VERSION = "7.10.0"
         const val GITHUB_CLI_GUEST_PATH = "/root/.local/bin/gh"
         internal const val AGY_MINIMUM_VERSION = "1.5.20"
         private const val AGY_RELEASE_URL = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-arm/cli_linux_arm64.tar.gz"

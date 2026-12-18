@@ -267,6 +267,10 @@
     <string name="agent_subtitle_claude">Ο coding agent της Anthropic · ευρεία υποστήριξη παρόχων</string>
     <string name="agent_subtitle_deepseek">Επίσημος coding agent της DeepSeek · πάροχοι με κλειδί API</string>
     <string name="agent_subtitle_antigravity">Ο επίσημος coding agent της Google · λογαριασμός Google</string>
+    <string name="agent_title_kilo">Kilo Code</string>
+    <string name="agent_subtitle_kilo">Ανοιχτός coding agent · 500+ μοντέλα</string>
+    <string name="agent_kilo_auto_title">Αυτόνομες εργασίες (--auto)</string>
+    <string name="agent_kilo_auto_help">Αυτόματη έγκριση αδειών εργαλείων ώστε το Kilo να ολοκληρώνει εργασίες χωρίς ερωτήσεις. Ενεργοποιήστε το μόνο για αξιόπιστα έργα.</string>
     <string name="projects_hero_title">Αναπτύξτε από το τηλέφωνό σας</string>
     <string name="projects_hero_desc">Συνομιλήστε, ελέγξτε αλλαγές και δείτε προεπισκόπηση του έργου σας.</string>
     <string name="projects_quick_project">Γρήγορο έργο</string>

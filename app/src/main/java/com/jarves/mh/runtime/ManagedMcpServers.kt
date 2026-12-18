@@ -169,6 +169,26 @@ internal fun nativeMcpConfig(kind: AgentKind, config: JSONObject): JSONObject? {
     val result = JSONObject(config.toString())
     val transport = mcpTransport(config)
     if (transport == null) return result.takeIf { kind == AgentKind.CLAUDE_CODE }
+    if (kind == AgentKind.KILO_CODE) {
+        // Kilo/OpenCode MCP servers use type local/remote, an argv array and an
+        // environment map rather than Claude Code's command/args/url shape.
+        if (transport == McpTransport.HTTP) {
+            val remote = JSONObject()
+                .put("type", "remote")
+                .put("url", result.optString("url").ifBlank { result.optString("serverUrl") })
+            result.optJSONObject("headers")?.let { remote.put("headers", it) }
+            return remote
+        }
+        val executable = result.optString("command")
+        if (executable.isBlank()) return null
+        val argv = JSONArray().put(executable)
+        result.optJSONArray("args")?.let { args ->
+            (0 until args.length()).forEach { index -> argv.put(args.opt(index)) }
+        }
+        val local = JSONObject().put("type", "local").put("command", argv)
+        result.optJSONObject("env")?.let { local.put("environment", it) }
+        return local
+    }
     if (kind == AgentKind.DEEPSEEK_HARNESS) {
         val settings = JSONObject().put("transport", if (transport == McpTransport.HTTP) "streamable-http" else "stdio")
         val fields = if (transport == McpTransport.HTTP) listOf("url", "headers") else listOf("command", "args", "env", "cwd")

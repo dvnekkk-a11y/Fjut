@@ -13,6 +13,8 @@ internal class AgentSkillSession private constructor(
     private val skills: Map<String, String>,
     val binds: List<Pair<File, String>>,
     val arguments: List<String>,
+    /** MCP servers in the agent's native format, merged by bridges that write their own config. */
+    val mcpServers: Map<String, JSONObject> = emptyMap(),
 ) : AutoCloseable {
     fun prompt(request: String, selected: String?): String {
         if (selected == null) return request
@@ -69,16 +71,19 @@ internal class AgentSkillSession private constructor(
                     AgentKind.CLAUDE_CODE -> "/root/.claude/skills"
                     AgentKind.DEEPSEEK_HARNESS -> "/root/.agents/skills"
                     AgentKind.ANTIGRAVITY -> "/root/.gemini/config/skills"
+                    AgentKind.KILO_CODE -> "/root/.config/kilo/skills"
                 }
                 val competing = when (kind) {
                     AgentKind.CLAUDE_CODE -> listOf(".claude/skills")
                     AgentKind.DEEPSEEK_HARNESS -> listOf(".agents/skills", ".dsh/skills")
                     AgentKind.ANTIGRAVITY -> listOf(".agents/skills", ".agent/skills")
+                    AgentKind.KILO_CODE -> listOf(".kilocode/skills", ".opencode/skills")
                 }
                 val legacyPersonal = when (kind) {
                     AgentKind.CLAUDE_CODE -> emptyList()
                     AgentKind.DEEPSEEK_HARNESS -> listOf("root/.dsh/skills")
                     AgentKind.ANTIGRAVITY -> listOf("root/.gemini/antigravity-cli/skills", "root/.gemini/skills")
+                    AgentKind.KILO_CODE -> emptyList()
                 }
                 for (skill in enabled) {
                     if (skill.name == REA_SKILL && selected != REA_SKILL && !OnDeviceRea(context).skillInstalled()) continue
@@ -142,9 +147,11 @@ internal class AgentSkillSession private constructor(
                         File(staging, "dsh-mcp.yaml").writeText(deepSeekMcpOverlay(servers))
                         listOf("--patch", "$sessionPath/dsh-mcp.yaml")
                     }
+                    // Kilo merges MCP into the kilo.json config written by its bridge.
+                    AgentKind.KILO_CODE -> emptyList()
                 }
                 val status = if (reaEnabled) statusFile(context, kind) else null
-                return AgentSkillSession(staging, status, paths, binds, arguments)
+                return AgentSkillSession(staging, status, paths, binds, arguments, servers)
             } catch (failure: Exception) {
                 staging.deleteRecursively()
                 throw failure
