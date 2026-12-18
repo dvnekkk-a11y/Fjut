@@ -40,7 +40,7 @@ internal object KiloConfigBuilder {
         ProviderKind.ANTHROPIC -> "ANTHROPIC_API_KEY"
         ProviderKind.LLM_ROUTER -> "OPENROUTER_API_KEY"
         ProviderKind.DEEPSEEK -> "DEEPSEEK_API_KEY"
-        else -> SHARED_KEY_ENV,
+        else -> SHARED_KEY_ENV
     }
 
     /** Built-in Kilo provider id, or a custom id when the gateway needs a declaration. */
