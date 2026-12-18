@@ -71,10 +71,23 @@ internal object KiloConfigBuilder {
         return url.isNotBlank() && url != profile.kind.defaultBaseUrl.trim().trimEnd('/')
     }
 
+    /**
+     * Custom gateways carry their wire protocol in [ProviderProfile.dshApi];
+     * other kinds use the protocol fixed by their provider definition.
+     */
+    private fun protocolFor(profile: ProviderProfile): ProviderProtocol =
+        if (profile.kind == ProviderKind.CUSTOM) {
+            when (profile.dshApi) {
+                "openai-completions" -> ProviderProtocol.OPENAI_CHAT
+                "openai-responses" -> ProviderProtocol.OPENAI_RESPONSES
+                else -> ProviderProtocol.ANTHROPIC_GATEWAY
+            }
+        } else {
+            providerProtocolForAgent(profile, com.jarves.mh.model.AgentKind.KILO_CODE)
+        }
+
     /** Vercel AI SDK package implementing the gateway's wire protocol. */
-    fun npmPackageFor(profile: ProviderProfile): String = when (
-        providerProtocolForAgent(profile, com.jarves.mh.model.AgentKind.KILO_CODE)
-    ) {
+    fun npmPackageFor(profile: ProviderProfile): String = when (protocolFor(profile)) {
         ProviderProtocol.ANTHROPIC, ProviderProtocol.ANTHROPIC_GATEWAY, ProviderProtocol.CLAUDE_LOGIN ->
             "@ai-sdk/anthropic"
         ProviderProtocol.OPENAI_CHAT, ProviderProtocol.OPENROUTER -> "@ai-sdk/openai-compatible"
