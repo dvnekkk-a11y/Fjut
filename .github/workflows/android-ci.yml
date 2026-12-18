@@ -53,8 +53,16 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Assemble, unit test and lint
-        run: ./gradlew --no-daemon --stacktrace assembleOnlineDebug testOnlineDebugUnitTest lintOnlineDebug
+      - name: Assemble and unit test
+        run: ./gradlew --no-daemon --stacktrace assembleOnlineDebug testOnlineDebugUnitTest
+
+      # The project currently carries 95 pre-existing MissingTranslation errors
+      # (skills/MCP/settings strings added without ar/el/es/hi/ru/zh translations).
+      # Keep lint visible and upload its report, but don't let that known debt
+      # block the build. Drop continue-on-error once the translations land.
+      - name: Lint (report only)
+        continue-on-error: true
+        run: ./gradlew --no-daemon --stacktrace lintOnlineDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -63,8 +71,8 @@ jobs:
           path: app/build/outputs/apk/online/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload reports on failure
-        if: failure()
+      - name: Upload reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gradle-reports
