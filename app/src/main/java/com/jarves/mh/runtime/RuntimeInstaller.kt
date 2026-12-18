@@ -736,10 +736,18 @@ class RuntimeInstaller(private val context: Context) {
         writeResolver()
         val quotedVersion = version.replace(Regex("[^0-9A-Za-z.+-]"), "")
         check(quotedVersion == version) { "Invalid Kilo Code version" }
+        // Node.js is unpacked under /usr/local/lib/nodejs, so npm's default global
+        // prefix is that directory and `-g` would drop the `kilo` bin in
+        // /usr/local/lib/nodejs/bin. Pin the prefix to /usr/local so the module and
+        // its bin symlink land where KILO_GUEST_PATH / KILO_PACKAGE_BIN_HOST_PATH
+        // expect them (/usr/local/bin/kilo, /usr/local/lib/node_modules/@kilocode/cli).
+        // The package's postinstall is left gated off by npm's allow-scripts on
+        // purpose: it only primes an optional bin/.kilo cache, and bin/kilo falls
+        // back to the @kilocode/cli-<platform> package that npm already installed.
         runGuestCommand(
             proot = proot,
-            command = "set -e; npm install -g --no-audit --no-fund @kilocode/cli@$quotedVersion",
-            displayCommand = "npm install -g @kilocode/cli@$quotedVersion",
+            command = "set -e; npm install -g --prefix /usr/local --no-audit --no-fund @kilocode/cli@$quotedVersion",
+            displayCommand = "npm install -g --prefix /usr/local @kilocode/cli@$quotedVersion",
             fraction = fraction,
             timeoutMs = 20 * 60 * 1_000L,
             onProgress = onProgress,
